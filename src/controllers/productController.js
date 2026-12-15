@@ -3,6 +3,7 @@ import "dotenv/config";
 import { prisma } from "../config/prisma.js";
 import crypto from "node:crypto";
 import { FAKE_STORE_API_URL } from "../config/externalApis.js";
+import { cacheGet, cacheSet, cacheDel, cacheKeys } from "../utils/cache.js";
 
 // CREATE PRODUCT
 export const createProduct = async (req, res) => {
@@ -129,6 +130,8 @@ export const createProduct = async (req, res) => {
             }
         });
 
+        await cacheDel(cacheKeys.activeProducts);
+
         return res.status(201).json({
             success: true,
             product,
@@ -157,6 +160,16 @@ export const createProduct = async (req, res) => {
 // Public storefront: only active products
 export const getAllProducts = async (req, res) => {
     try {
+        const cached = await cacheGet(cacheKeys.activeProducts);
+
+        if (cached) {
+            return res.status(200).json({
+                success: true,
+                products: cached,
+                message: "Products loaded successfully"
+            });
+        }
+
         const products = await prisma.product.findMany({
             where: {
                 isActive: true
@@ -169,6 +182,8 @@ export const getAllProducts = async (req, res) => {
                 createdAt: "desc"
             }
         });
+
+        await cacheSet(cacheKeys.activeProducts, products);
 
         return res.status(200).json({
             success: true,
@@ -229,6 +244,17 @@ export const getProductsById = async (req, res) => {
             });
         }
 
+        const cacheKey = cacheKeys.product(id.trim());
+        const cached = await cacheGet(cacheKey);
+
+        if (cached) {
+            return res.status(200).json({
+                success: true,
+                data: cached,
+                message: "Fetched the product successfully"
+            });
+        }
+
         const product = await prisma.product.findUnique({
             where: {
                 id: id.trim()
@@ -245,6 +271,8 @@ export const getProductsById = async (req, res) => {
                 message: "Product not found"
             });
         }
+
+        await cacheSet(cacheKey, product);
 
         return res.status(200).json({
             success: true,
@@ -447,6 +475,8 @@ export const updateProduct = async (req, res) => {
             }
         });
 
+        await cacheDel(cacheKeys.activeProducts, cacheKeys.product(productId));
+
         return res.status(200).json({
             success: true,
             product: updatedProduct,
@@ -503,6 +533,8 @@ export const deleteProduct = async (req, res) => {
                 isActive: false
             }
         });
+
+        await cacheDel(cacheKeys.activeProducts, cacheKeys.product(id.trim()));
 
         return res.status(200).json({
             success: true,

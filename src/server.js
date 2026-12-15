@@ -1,6 +1,7 @@
 import "dotenv/config";
 import app from "./app.js";
 import {prisma} from "./config/prisma.js";
+import { connectRedis } from "./config/redis.js";
 
 const PORT = process.env.PORT || 5000;
 
@@ -8,6 +9,8 @@ async function startServer(){
     try {
         await prisma.$connect();
         console.log("PostgreSQL connected successfully");
+
+        connectRedis();
 
         // Express 5 passes listen errors (e.g. port already in use) to this callback
         app.listen(PORT, (error) => {

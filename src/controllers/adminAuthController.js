@@ -1,119 +1,51 @@
-import bcrypt from "bcryptjs";
 import { prisma } from "../config/prisma.js";
 import { generateToken } from "../utils/generateToken.js";
 import { fetchSupabaseUser, isSupabaseConfigured } from "../utils/supabaseAuth.js";
 
-const sendAdminToken = (res, user) => {
-    return res.status(200).json({
-        success: true,
-        message: "Admin login successful",
-        token: generateToken(user),
-        user: {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            role: user.role
-        },
-    });
-};
-
-// Admins are never created by Supabase sign-in: the email must
-// already belong to an ADMIN account (see `npm run create-admin`).
-// On first sign-in the Supabase user ID is stored on the account, and later
-// sign-ins must come from that same Supabase account.
-const findAdminAndLink = async (res, { email, providerField, providerId, providerName }) => {
-    const user = await prisma.user.findUnique({
-        where: { email: email.toLowerCase() },
-    });
-
-    if (!user || user.role !== "ADMIN") {
-        res.status(403).json({
-            success: false,
-            message: "Admin access denied"
-        });
-        return null;
-    }
-
-    if (user[providerField] && user[providerField] !== providerId) {
-        res.status(403).json({
-            success: false,
-            message: `${providerName} account does not match`
-        });
-        return null;
-    }
-
-    if (!user[providerField]) {
-        return prisma.user.update({
-            where: { id: user.id },
-            data: { [providerField]: providerId },
-        });
-    }
-
-    return user;
-};
-
-// POST /api/admin/auth/login  { email, password }
-export const adminLogin = async (req, res) => {
+// Supabase has already verified the token (fetchSupabaseUser), so its payload
+// can be read here without checking the signature again.
+const readTokenClaims = (accessToken) => {
     try {
-        const { email, password } = req.body || {};
-
-        if (!email || !password) {
-            return res.status(400).json({
-                success: false,
-                message: "Email and password are required"
-            });
-        }
-
-        const user = await prisma.user.findUnique({
-            where: { email: email.trim().toLowerCase() },
-        });
-
-        if (!user || !user.passwordHash) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid email or password"
-            });
-        }
-
-        const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
-
-        if (!isPasswordValid) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid email or password"
-            });
-        }
-
-        if (user.role !== "ADMIN") {
-            return res.status(403).json({
-                success: false,
-                message: "Admin access denied"
-            });
-        }
-
-        return sendAdminToken(res, user);
-    } catch (error) {
-        console.error("Admin login error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Admin login failed"
-        });
+        const payload = accessToken.split(".")[1];
+        return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    } catch {
+        return {};
     }
 };
 
-// POST /api/admin/auth/supabase  { accessToken }  (session.access_token from supabase-js)
-// The token is checked by asking Supabase who it belongs to, so revoked or
-// expired sessions are rejected and no JWT signing keys are needed here.
-export const supabaseAdminLogin = async (req, res) => {
+// The session must come from a Google sign-in (an OAuth session) and the
+// Supabase account must have a Google identity for the same email. A Supabase
+// session from email + password or a magic link is rejected.
+const isGoogleSession = (accessToken, supabaseUser) => {
+    const { amr = [] } = readTokenClaims(accessToken);
+    const signedInWithOAuth = amr.some((entry) => entry?.method === "oauth");
+
+    const email = supabaseUser.email.toLowerCase();
+    const hasGoogleIdentity = (supabaseUser.identities || []).some(
+        (identity) =>
+            identity.provider === "google" &&
+            (identity.identity_data?.email || "").toLowerCase() === email
+    );
+
+    return signedInWithOAuth && hasGoogleIdentity;
+};
+
+// POST /api/admin/auth/google  { accessToken }
+// The admin panel signs in with Google through Supabase Auth
+// (supabase.auth.signInWithOAuth({ provider: "google" })) and sends
+// session.access_token here. Admins are never created by signing in: the
+// email must already belong to an ADMIN account (see `npm run create-admin`).
+// On first sign-in the Supabase user ID is stored on the account, and later
+// sign-ins must come from that same Google account.
+export const googleAdminLogin = async (req, res) => {
     try {
         const { accessToken } = req.body || {};
 
         if (!isSupabaseConfigured()) {
-            console.error("Supabase admin login: SUPABASE_URL or SUPABASE_ANON_KEY is not set");
+            console.error("Google admin login: SUPABASE_URL or SUPABASE_ANON_KEY is not set");
             return res.status(500).json({
                 success: false,
-                message: "Supabase authentication is not configured"
+                message: "Google sign-in is not configured"
             });
         }
 
@@ -129,26 +61,63 @@ export const supabaseAdminLogin = async (req, res) => {
         if (!supabaseUser) {
             return res.status(401).json({
                 success: false,
-                message: "Supabase account verification failed"
+                message: "Google account verification failed"
             });
         }
 
-        const user = await findAdminAndLink(res, {
-            email: supabaseUser.email,
-            providerField: "supabaseId",
-            providerId: supabaseUser.id,
-            providerName: "Supabase",
+        if (!isGoogleSession(accessToken, supabaseUser)) {
+            return res.status(403).json({
+                success: false,
+                message: "Admins must sign in with Google"
+            });
+        }
+
+        let user = await prisma.user.findUnique({
+            where: { email: supabaseUser.email.toLowerCase() },
         });
 
-        if (!user) return;
+        if (!user || user.role !== "ADMIN") {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access denied"
+            });
+        }
 
-        return sendAdminToken(res, user);
+        if (user.supabaseId && user.supabaseId !== supabaseUser.id) {
+            return res.status(403).json({
+                success: false,
+                message: "This email is linked to a different Google account"
+            });
+        }
+
+        if (!user.supabaseId) {
+            const meta = supabaseUser.user_metadata || {};
+            user = await prisma.user.update({
+                where: { id: user.id },
+                data: {
+                    supabaseId: supabaseUser.id,
+                    avatarUrl: user.avatarUrl || meta.avatar_url || meta.picture || null,
+                },
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Admin login successful",
+            token: generateToken(user),
+            user: {
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                role: user.role
+            },
+        });
     } catch (error) {
-        console.error("Supabase admin login error:", error);
+        console.error("Google admin login error:", error);
 
         return res.status(500).json({
             success: false,
-            message: "Supabase authentication failed"
+            message: "Google sign-in failed"
         });
     }
 };

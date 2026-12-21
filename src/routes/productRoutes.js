@@ -11,23 +11,23 @@ import {
 } from "../controllers/productController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
-import { authorizeRoles } from "../middleware/roleMiddleware.js";
+import { requirePermission } from "../middleware/roleMiddleware.js";
 
 const router = express.Router();
 
-router.post("/", protect, authorizeRoles("ADMIN"), createProduct);
+router.post("/", protect, requirePermission("products:write"), createProduct);
 
 // External products — Fake Store API
 router.get("/external", getExternalProducts);
 
 // Existing database products
 router.get("/", getAllProducts);
-router.get("/admin-list", protect, authorizeRoles("ADMIN"), getAdminProducts);
+router.get("/admin-list", protect, requirePermission("products:read"), getAdminProducts);
 
 router.get("/:id", getProductsById);
 
-router.patch("/:id", protect, authorizeRoles("ADMIN"), updateProduct);
+router.patch("/:id", protect, requirePermission("products:write"), updateProduct);
 
-router.delete("/:id", protect, authorizeRoles("ADMIN"), deleteProduct);
+router.delete("/:id", protect, requirePermission("products:write"), deleteProduct);
 
 export default router;

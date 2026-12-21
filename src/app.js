@@ -20,6 +20,7 @@ import customerRoutes from "./routes/customerRoutes.js";
 import adminOrderRoutes from "./routes/adminOrderRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import addressRoutes from "./routes/addressRoutes.js";
+import adminUserRoutes from "./routes/adminUserRoutes.js";
 
 
 const app = express();
@@ -59,6 +60,7 @@ app.use("/api/admin/categories", categoryRoutes);
 app.use("/api/admin/products", productRoutes);
 
 app.use("/api/admin/import", productImportRoutes);
+app.use("/api/admin/admins", adminUserRoutes);
 app.use("/api/admin", customerRoutes);
 app.use("/api/admin", adminOrderRoutes);
 

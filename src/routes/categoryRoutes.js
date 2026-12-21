@@ -8,15 +8,15 @@ import {
 } from "../controllers/categoryController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
-import { authorizeRoles } from "../middleware/roleMiddleware.js";
+import { requirePermission } from "../middleware/roleMiddleware.js";
 
 const router = express.Router();
 
-router.use(protect, authorizeRoles("ADMIN"));
+router.use(protect);
 
-router.get("/", getAllCategories);
-router.post("/", createCategory);
-router.patch("/:id", updateCategory);
-router.delete("/:id", deleteCategory);
+router.get("/", requirePermission("categories:read"), getAllCategories);
+router.post("/", requirePermission("categories:write"), createCategory);
+router.patch("/:id", requirePermission("categories:write"), updateCategory);
+router.delete("/:id", requirePermission("categories:write"), deleteCategory);
 
 export default router;

@@ -1,5 +1,6 @@
 import { prisma } from "../config/prisma.js";
 import { generateToken } from "../utils/generateToken.js";
+import { isAdminRole, permissionsFor } from "../config/permissions.js";
 import { fetchSupabaseUser, isSupabaseConfigured } from "../utils/supabaseAuth.js";
 
 // Supabase has already verified the token (fetchSupabaseUser), so its payload
@@ -34,7 +35,8 @@ const isGoogleSession = (accessToken, supabaseUser) => {
 // The admin panel signs in with Google through Supabase Auth
 // (supabase.auth.signInWithOAuth({ provider: "google" })) and sends
 // session.access_token here. Admins are never created by signing in: the
-// email must already belong to an ADMIN account (see `npm run create-admin`).
+// email must already belong to an admin account (added by a SUPER_ADMIN via
+// POST /api/admin/admins, or with `npm run create-admin`).
 // On first sign-in the Supabase user ID is stored on the account, and later
 // sign-ins must come from that same Google account.
 export const googleAdminLogin = async (req, res) => {
@@ -76,7 +78,7 @@ export const googleAdminLogin = async (req, res) => {
             where: { email: supabaseUser.email.toLowerCase() },
         });
 
-        if (!user || user.role !== "ADMIN") {
+        if (!user || !isAdminRole(user.role)) {
             return res.status(403).json({
                 success: false,
                 message: "Admin access denied"
@@ -109,7 +111,8 @@ export const googleAdminLogin = async (req, res) => {
                 id: user.id,
                 name: user.name,
                 email: user.email,
-                role: user.role
+                role: user.role,
+                permissions: permissionsFor(user.role),
             },
         });
     } catch (error) {
@@ -118,6 +121,37 @@ export const googleAdminLogin = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Google sign-in failed"
+        });
+    }
+};
+
+// GET /api/admin/auth/me  (Bearer token)
+// The signed-in admin with their current role and permissions, read from the
+// database so the admin panel sees role changes without signing in again.
+export const getAdminMe = async (req, res) => {
+    try {
+        const user = await prisma.user.findUnique({
+            where: { id: req.user.id },
+            select: { id: true, name: true, email: true, avatarUrl: true, role: true },
+        });
+
+        if (!user || !isAdminRole(user.role)) {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access denied"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            user: { ...user, permissions: permissionsFor(user.role) },
+        });
+    } catch (error) {
+        console.error("Admin me error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to load admin"
         });
     }
 };

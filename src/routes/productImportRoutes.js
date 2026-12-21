@@ -9,12 +9,12 @@ import {
 } from "../controllers/productImportController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
-import { authorizeRoles } from "../middleware/roleMiddleware.js";
+import { requirePermission } from "../middleware/roleMiddleware.js";
 
 const router = express.Router();
 
 // All import routes require admin authentication.
-router.use(protect, authorizeRoles("ADMIN"));
+router.use(protect, requirePermission("products:import"));
 
 router.get("/dummyjson", previewDummyJSON);
 router.get("/fakestore", previewFakeStore);

@@ -5,16 +5,15 @@ import {
     updateOrderStatus
 } from "../controllers/adminOrderController.js";
 
-import { authorizeRoles } from "../middleware/roleMiddleware.js";
+import { requirePermission } from "../middleware/roleMiddleware.js";
 import {protect} from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-router.use(protect);
-router.use(authorizeRoles("ADMIN"));
+router.use("/orders", protect);
 
-router.get("/orders", getAllOrders);
-router.get("/orders/:orderId", getOrderById);
-router.patch("/orders/:orderId/status", updateOrderStatus);
+router.get("/orders", requirePermission("orders:read"), getAllOrders);
+router.get("/orders/:orderId", requirePermission("orders:read"), getOrderById);
+router.patch("/orders/:orderId/status", requirePermission("orders:write"), updateOrderStatus);
 
 export default router;

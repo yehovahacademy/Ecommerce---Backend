@@ -12,7 +12,10 @@ datasource db {
 
 enum Role {
   USER
-  ADMIN
+  SUPER_ADMIN
+  PRODUCT_MANAGER
+  ORDER_MANAGER
+  SUPPORT
 }
 
 enum OrderStatus {

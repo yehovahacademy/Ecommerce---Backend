@@ -4,7 +4,9 @@ import { createClient } from "redis";
 export const redis = createClient({
     url: process.env.REDIS_URL,
 
-    reconnectStrategy: (retries) => Math.min(retries * 500, 5000),
+    socket: {
+        reconnectStrategy: (retries) => Math.min(retries * 500, 5000),
+    },
 });
 
 // 2. Without this listener, a Redis error would crash the whole server

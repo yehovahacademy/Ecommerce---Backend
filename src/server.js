@@ -10,6 +10,8 @@ async function startServer(){
         await prisma.$connect();
         console.log("PostgreSQL connected successfully");
 
+        connectRedis();
+
         // Express 5 passes listen errors (e.g. port already in use) to this callback
         app.listen(PORT, (error) => {
            if (error) {

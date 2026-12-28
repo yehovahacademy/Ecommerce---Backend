@@ -6,6 +6,8 @@ import {
     OPENAPI_DATA_API_URL,
 } from "../config/externalApis.js";
 
+import {clearProductCache} from "../config/redis.js";
+
 const slugify = (value) =>
     value
         .toLowerCase()
@@ -303,6 +305,8 @@ export const importProducts = async (req, res) => {
 
             imported.push(product);
         }
+
+        await clearProductCache();
 
         return res.status(201).json({
             success: true,

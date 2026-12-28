@@ -1,7 +1,8 @@
 
 import { prisma } from "../config/prisma.js";
 import { Prisma } from "../generated/prisma/client.ts";
-import { cacheDel, cacheKeys } from "../utils/cache.js";
+
+import { clearProductCache } from "../config/redis.js";
 
 const allowedPaymentMethods = ["COD", "ONLINE"];
 
@@ -171,11 +172,7 @@ export const createOrder = async (req, res) => {
             return newOrder;
         });
 
-        // Stock changed, so drop cached product data
-        await cacheDel(
-            cacheKeys.activeProducts,
-            ...cart.items.map((item) => cacheKeys.product(item.productId))
-        );
+        await clearProductCache();
 
         // 8. Success response
         return res.status(201).json({
